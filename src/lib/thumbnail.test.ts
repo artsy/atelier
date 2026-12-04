@@ -19,13 +19,41 @@ function imageResponse(bytes: number[] = [1, 2, 3]) {
   return new Response(new Uint8Array(bytes), { headers: { "Content-Type": "image/jpeg" } });
 }
 
+function accessResponse(jwt = "access-jwt") {
+  return new Response(null, {
+    status: 200,
+    headers: { "Set-Cookie": `CF_Authorization=${jwt}; Path=/; Secure; HttpOnly` },
+  });
+}
+
+function captureFetch(screenshot: Response = imageResponse()) {
+  return jest.fn().mockResolvedValueOnce(accessResponse()).mockResolvedValueOnce(screenshot);
+}
+
 describe("captureThumbnail", () => {
-  it("asks Cloudflare to screenshot the site, authenticating past Access", async () => {
-    const fetchFn = jest.fn().mockResolvedValue(imageResponse());
+  it("exchanges the service token for an Access session on the site only", async () => {
+    const fetchFn = captureFetch();
 
     await captureThumbnail("gallery", cf, fetchFn);
 
     const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe("https://gallery.artsy.dev");
+    expect(init).toEqual({
+      method: "HEAD",
+      redirect: "manual",
+      headers: {
+        "CF-Access-Client-Id": "id.access",
+        "CF-Access-Client-Secret": "secret",
+      },
+    });
+  });
+
+  it("asks Cloudflare to screenshot the site with a cookie scoped to the site's host", async () => {
+    const fetchFn = captureFetch();
+
+    await captureThumbnail("gallery", cf, fetchFn);
+
+    const [url, init] = fetchFn.mock.calls[1];
     expect(url).toBe("https://api.cloudflare.com/client/v4/accounts/acct/browser-run/screenshot");
     expect(init.method).toBe("POST");
     expect(init.headers).toMatchObject({ Authorization: "Bearer api-token" });
@@ -34,15 +62,41 @@ describe("captureThumbnail", () => {
       viewport: { width: 1280, height: 800, deviceScaleFactor: 0.5 },
       gotoOptions: { waitUntil: "networkidle0", timeout: 20000 },
       screenshotOptions: { type: "jpeg", quality: 80 },
-      setExtraHTTPHeaders: {
-        "CF-Access-Client-Id": "id.access",
-        "CF-Access-Client-Secret": "secret",
-      },
+      cookies: [
+        {
+          name: "CF_Authorization",
+          value: "access-jwt",
+          domain: "gallery.artsy.dev",
+          path: "/",
+          secure: true,
+          httpOnly: true,
+        },
+      ],
     });
   });
 
+  it("never gives the browser the service token itself", async () => {
+    const fetchFn = captureFetch();
+
+    await captureThumbnail("gallery", cf, fetchFn);
+
+    const [, init] = fetchFn.mock.calls[1];
+    expect(init.body).not.toContain("secret");
+    expect(init.body).not.toContain("id.access");
+    expect(JSON.parse(init.body)).not.toHaveProperty("setExtraHTTPHeaders");
+  });
+
+  it("throws without screenshotting when Access does not issue a session", async () => {
+    const fetchFn = jest.fn().mockResolvedValue(new Response(null, { status: 302 }));
+
+    await expect(captureThumbnail("gallery", cf, fetchFn)).rejects.toThrow(
+      /Access session for "gallery".*302/,
+    );
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
   it("returns the image bytes", async () => {
-    const fetchFn = jest.fn().mockResolvedValue(imageResponse([9, 8, 7]));
+    const fetchFn = captureFetch(imageResponse([9, 8, 7]));
 
     const bytes = await captureThumbnail("gallery", cf, fetchFn);
 
@@ -50,13 +104,13 @@ describe("captureThumbnail", () => {
   });
 
   it("throws with the status and body on a failed response", async () => {
-    const fetchFn = jest.fn().mockResolvedValue(new Response("rate limited", { status: 429 }));
+    const fetchFn = captureFetch(new Response("rate limited", { status: 429 }));
 
     await expect(captureThumbnail("gallery", cf, fetchFn)).rejects.toThrow(/429.*rate limited/);
   });
 
   it("throws when a 200 response is not an image", async () => {
-    const fetchFn = jest.fn().mockResolvedValue(
+    const fetchFn = captureFetch(
       new Response(JSON.stringify({ success: false }), {
         headers: { "Content-Type": "application/json" },
       }),
@@ -70,7 +124,7 @@ describe("refreshThumbnail", () => {
   const s3Client = {} as S3Client;
 
   it("captures the site and stores the thumbnail", async () => {
-    const fetchFn = jest.fn().mockResolvedValue(imageResponse([1, 2, 3]));
+    const fetchFn = captureFetch(imageResponse([1, 2, 3]));
 
     await refreshThumbnail(
       { s3Client, bucket: "artsy-atelier", thumbnails: cf },
@@ -96,7 +150,7 @@ describe("refreshThumbnail", () => {
   });
 
   it("does not store anything when the capture fails", async () => {
-    const fetchFn = jest.fn().mockResolvedValue(new Response("boom", { status: 500 }));
+    const fetchFn = captureFetch(new Response("boom", { status: 500 }));
 
     await expect(
       refreshThumbnail({ s3Client, bucket: "artsy-atelier", thumbnails: cf }, "gallery", fetchFn),
