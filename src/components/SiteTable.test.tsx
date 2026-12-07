@@ -81,6 +81,32 @@ describe("SiteTable", () => {
     ]);
   });
 
+  describe("marking the signed-in user's own sites", () => {
+    it("adds a marker to sites uploaded by the current user, ignoring email case", () => {
+      renderWithBoot(<SiteTable sites={sites} currentUser="somebody@artsymail.com" />);
+      const uploaderCell = within(rowFor("gallery")).getAllByRole("cell")[2];
+
+      expect(uploaderCell).toHaveTextContent("somebody@artsymail.com (you)");
+    });
+
+    it("matches the uploader regardless of the case it was stored in", () => {
+      const shouty = [{ ...sites[0], uploadedBy: "SomeBody@ArtsyMail.com" }] as SiteListing[];
+      renderWithBoot(<SiteTable sites={shouty} currentUser="somebody@artsymail.com" />);
+
+      expect(within(rowFor("gallery")).getAllByRole("cell")[2]).toHaveTextContent("(you)");
+    });
+
+    it("does not mark other people's sites, or any site without a signed-in user", () => {
+      renderWithBoot(<SiteTable sites={sites} currentUser="else@artsymail.com" />);
+      expect(screen.queryByText(/\(you\)/)).not.toBeInTheDocument();
+    });
+
+    it("marks nothing when nobody is signed in", () => {
+      renderWithBoot(<SiteTable sites={sites} currentUser={null} />);
+      expect(screen.queryByText(/\(you\)/)).not.toBeInTheDocument();
+    });
+  });
+
   it("gives the upload time a machine-readable value and a precise tooltip", () => {
     renderWithBoot(<SiteTable sites={sites} />);
 

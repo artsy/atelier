@@ -48,7 +48,16 @@ function preciseTime(iso: string): string {
   return `${iso.slice(0, 16).replace("T", " ")} UTC`;
 }
 
-export function SiteTable({ sites }: { sites: SiteListing[] }) {
+interface SiteTableProps {
+  sites: SiteListing[];
+  currentUser?: string | null | undefined;
+}
+
+function isUploadedBy(site: SiteListing, email: string | null | undefined): boolean {
+  return Boolean(email && site.uploadedBy?.toLowerCase() === email.toLowerCase());
+}
+
+export function SiteTable({ sites, currentUser }: SiteTableProps) {
   return (
     <Table>
       <VisuallyHiddenHead>
@@ -92,6 +101,7 @@ export function SiteTable({ sites }: { sites: SiteListing[] }) {
               <Cell>
                 <Text variant="sm" color="mono60">
                   {uploader ?? "—"}
+                  {isUploadedBy(site, currentUser) && " (you)"}
                 </Text>
               </Cell>
               <Cell>

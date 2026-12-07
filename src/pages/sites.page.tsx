@@ -6,6 +6,7 @@ import styled from "styled-components";
 import { SiteCard } from "../components/SiteCard";
 import { SiteLink } from "../components/SiteLink";
 import { SiteTable } from "../components/SiteTable";
+import { getVerifiedEmail } from "../lib/accessIdentity";
 import { getConfig, getS3Client } from "../lib/deps";
 import {
   DEFAULT_SITE_SORT,
@@ -34,6 +35,7 @@ interface SitesPageProps {
   sites: SiteListing[];
   sort: SiteSort;
   view: SiteView;
+  currentUser?: string | null;
 }
 
 const SORT_OPTIONS: Array<{ sort: SiteSort; label: string }> = [
@@ -121,21 +123,23 @@ function OptionLinks({ label, options }: OptionLinksProps) {
 // header wraps group by group on narrow screens instead of breaking a label.
 const SIDE_GROUP_STYLE = { flex: "1 1 0", minWidth: "max-content", whiteSpace: "nowrap" } as const;
 
-export const getServerSideProps: GetServerSideProps<SitesPageProps> = async ({ query }) => {
+export const getServerSideProps: GetServerSideProps<SitesPageProps> = async ({ query, req }) => {
   const sort = parseSiteSort(query.sort) ?? DEFAULT_SITE_SORT;
-  const { s3Bucket } = getConfig();
+  const { s3Bucket, access } = getConfig();
   const sites = await listSites(getS3Client(), s3Bucket, sort);
+  const currentUser = await getVerifiedEmail(req.headers, access);
 
   return {
     props: {
       sort,
       view: parseView(query.view),
+      currentUser,
       sites: sites.map((site) => toSiteListing(site)),
     },
   };
 };
 
-export default function SitesPage({ sites, sort, view }: SitesPageProps) {
+export default function SitesPage({ sites, sort, view, currentUser }: SitesPageProps) {
   return (
     <>
       <Head>
@@ -203,7 +207,7 @@ export default function SitesPage({ sites, sort, view }: SitesPageProps) {
             ))}
           </ul>
         ) : (
-          <SiteTable sites={sites} />
+          <SiteTable sites={sites} currentUser={currentUser} />
         )}
 
         <Spacer y={2} />
