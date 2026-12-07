@@ -63,4 +63,28 @@ describe("loadConfig", () => {
       expect(() => loadConfig(env({ ...base, ...partial }))).toThrow(/CF_API_TOKEN/);
     });
   });
+
+  describe("access identity", () => {
+    const accessVars = {
+      CF_ACCESS_TEAM_DOMAIN: "artsy.cloudflareaccess.com",
+      CF_ACCESS_AUD: "abc123",
+    };
+
+    it("is disabled when neither variable is set", () => {
+      expect(loadConfig(env(base)).access).toBeUndefined();
+    });
+
+    it("is configured when both variables are set", () => {
+      expect(loadConfig(env({ ...base, ...accessVars })).access).toEqual({
+        teamDomain: "artsy.cloudflareaccess.com",
+        aud: "abc123",
+      });
+    });
+
+    it("throws naming the missing variable when only one is set", () => {
+      const { CF_ACCESS_AUD: _omitted, ...partial } = accessVars;
+
+      expect(() => loadConfig(env({ ...base, ...partial }))).toThrow(/CF_ACCESS_AUD/);
+    });
+  });
 });
