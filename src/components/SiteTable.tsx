@@ -1,8 +1,10 @@
-import { Text } from "@artsy/palette";
+import { Flex, Text } from "@artsy/palette";
 import styled from "styled-components";
 import { formatUploader } from "../lib/formatAttribution";
 import { formatRelativeTime } from "../lib/formatRelativeTime";
 import type { SiteListing } from "../lib/siteListing";
+import { ButtonLink } from "./ButtonLink";
+import { DeleteSiteButton } from "./DeleteSiteButton";
 import { SiteLink } from "./SiteLink";
 import { SiteThumbnail } from "./SiteThumbnail";
 
@@ -51,18 +53,23 @@ function preciseTime(iso: string): string {
 interface SiteTableProps {
   sites: SiteListing[];
   currentUser?: string | null | undefined;
+  onDeleted?: () => void;
+}
+
+function reloadPage() {
+  window.location.reload();
 }
 
 function isUploadedBy(site: SiteListing, email: string | null | undefined): boolean {
   return Boolean(email && site.uploadedBy?.toLowerCase() === email.toLowerCase());
 }
 
-export function SiteTable({ sites, currentUser }: SiteTableProps) {
+export function SiteTable({ sites, currentUser, onDeleted = reloadPage }: SiteTableProps) {
   return (
     <Table>
       <VisuallyHiddenHead>
         <tr>
-          {["Preview", "Slug", "Uploaded by", "Uploaded", "Download"].map((heading) => (
+          {["Preview", "Slug", "Uploaded by", "Uploaded", "Actions"].map((heading) => (
             <th key={heading} scope="col">
               {heading}
             </th>
@@ -116,16 +123,22 @@ export function SiteTable({ sites, currentUser }: SiteTableProps) {
                 </Text>
               </Cell>
               <Cell>
-                <Text variant="sm">
-                  <SiteLink
+                <Flex style={{ gap: "0.5rem", whiteSpace: "nowrap" }}>
+                  <ButtonLink
                     href={`/api/sites/${site.slug}/download`}
                     download
+                    size="small"
+                    variant="secondaryBlack"
                     aria-label={`Download ${site.slug}`}
-                    textDecoration="none"
                   >
                     Download
-                  </SiteLink>
-                </Text>
+                  </ButtonLink>
+                  <DeleteSiteButton
+                    slug={site.slug}
+                    disabled={!isUploadedBy(site, currentUser)}
+                    onDeleted={onDeleted}
+                  />
+                </Flex>
               </Cell>
             </tr>
           );

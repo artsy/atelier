@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { SiteListing } from "../lib/siteListing";
 import { renderWithBoot } from "../test/renderWithBoot";
 import { SiteTable } from "./SiteTable";
@@ -38,7 +38,7 @@ function rowFor(slug: string): HTMLElement {
 }
 
 describe("SiteTable", () => {
-  it("has a column each for preview, slug, uploader, upload time and download", () => {
+  it("has a column each for preview, slug, uploader, upload time and actions", () => {
     renderWithBoot(<SiteTable sites={sites} />);
 
     expect(screen.getByRole("table")).toBeInTheDocument();
@@ -47,7 +47,7 @@ describe("SiteTable", () => {
       "Slug",
       "Uploaded by",
       "Uploaded",
-      "Download",
+      "Actions",
     ]);
     expect(screen.getAllByRole("row")).toHaveLength(sites.length + 1);
   });
@@ -77,7 +77,7 @@ describe("SiteTable", () => {
       "gallery",
       "somebody@artsymail.com",
       "2 days ago",
-      "Download",
+      "DownloadDelete",
     ]);
   });
 
@@ -123,12 +123,12 @@ describe("SiteTable", () => {
       within(rowFor("no-meta"))
         .getAllByRole("cell")
         .map((cell) => cell.textContent),
-    ).toEqual(["", "no-meta", "—", "—", "Download"]);
+    ).toEqual(["", "no-meta", "—", "—", "DownloadDelete"]);
     expect(
       within(rowFor("anon"))
         .getAllByRole("cell")
         .map((cell) => cell.textContent),
-    ).toEqual(["", "anon", "—", "yesterday", "Download"]);
+    ).toEqual(["", "anon", "—", "yesterday", "DownloadDelete"]);
   });
 
   it("mutes the uploader and time", () => {
@@ -153,6 +153,37 @@ describe("SiteTable", () => {
     const cells = within(rowFor("gallery")).getAllByRole("cell");
     expect(cells[4]).toHaveStyle({ paddingRight: "0px" });
     expect(cells[3]).not.toHaveStyle({ paddingRight: "0px" });
+  });
+
+  describe("delete action", () => {
+    it("is enabled only on sites the signed-in user uploaded", () => {
+      renderWithBoot(<SiteTable sites={sites} currentUser="somebody@artsymail.com" />);
+
+      expect(screen.getByRole("button", { name: "Delete gallery" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Delete anon" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Delete no-meta" })).toBeDisabled();
+    });
+
+    it("is disabled everywhere when nobody is signed in", () => {
+      renderWithBoot(<SiteTable sites={sites} currentUser={null} />);
+
+      for (const button of screen.getAllByRole("button", { name: /^Delete / })) {
+        expect(button).toBeDisabled();
+      }
+    });
+
+    it("reloads the list once a site is deleted", async () => {
+      const onDeleted = jest.fn();
+      jest.spyOn(window, "prompt").mockReturnValue("gallery");
+      global.fetch = jest.fn().mockResolvedValue({ ok: true });
+      renderWithBoot(
+        <SiteTable sites={sites} currentUser="somebody@artsymail.com" onDeleted={onDeleted} />,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Delete gallery" }));
+
+      await waitFor(() => expect(onDeleted).toHaveBeenCalled());
+    });
   });
 
   describe("download column", () => {
