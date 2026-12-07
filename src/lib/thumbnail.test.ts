@@ -34,10 +34,10 @@ describe("captureThumbnail", () => {
   it("exchanges the service token for an Access session on the site only", async () => {
     const fetchFn = captureFetch();
 
-    await captureThumbnail("gallery", cf, fetchFn);
+    await captureThumbnail("my-site", cf, fetchFn);
 
     const [url, init] = fetchFn.mock.calls[0];
-    expect(url).toBe("https://gallery.artsy.dev");
+    expect(url).toBe("https://my-site.artsy.dev");
     expect(init).toEqual({
       method: "HEAD",
       redirect: "manual",
@@ -51,14 +51,14 @@ describe("captureThumbnail", () => {
   it("asks Cloudflare to screenshot the site with a cookie scoped to the site's host", async () => {
     const fetchFn = captureFetch();
 
-    await captureThumbnail("gallery", cf, fetchFn);
+    await captureThumbnail("my-site", cf, fetchFn);
 
     const [url, init] = fetchFn.mock.calls[1];
     expect(url).toBe("https://api.cloudflare.com/client/v4/accounts/acct/browser-run/screenshot");
     expect(init.method).toBe("POST");
     expect(init.headers).toMatchObject({ Authorization: "Bearer api-token" });
     expect(JSON.parse(init.body)).toEqual({
-      url: "https://gallery.artsy.dev",
+      url: "https://my-site.artsy.dev",
       viewport: { width: 1280, height: 800, deviceScaleFactor: 0.5 },
       gotoOptions: { waitUntil: "networkidle0", timeout: 20000 },
       screenshotOptions: { type: "jpeg", quality: 80 },
@@ -66,7 +66,7 @@ describe("captureThumbnail", () => {
         {
           name: "CF_Authorization",
           value: "access-jwt",
-          domain: "gallery.artsy.dev",
+          domain: "my-site.artsy.dev",
           path: "/",
           secure: true,
           httpOnly: true,
@@ -78,7 +78,7 @@ describe("captureThumbnail", () => {
   it("never gives the browser the service token itself", async () => {
     const fetchFn = captureFetch();
 
-    await captureThumbnail("gallery", cf, fetchFn);
+    await captureThumbnail("my-site", cf, fetchFn);
 
     const [, init] = fetchFn.mock.calls[1];
     expect(init.body).not.toContain("secret");
@@ -89,8 +89,8 @@ describe("captureThumbnail", () => {
   it("throws without screenshotting when Access does not issue a session", async () => {
     const fetchFn = jest.fn().mockResolvedValue(new Response(null, { status: 302 }));
 
-    await expect(captureThumbnail("gallery", cf, fetchFn)).rejects.toThrow(
-      /Access session for "gallery".*302/,
+    await expect(captureThumbnail("my-site", cf, fetchFn)).rejects.toThrow(
+      /Access session for "my-site".*302/,
     );
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
@@ -98,7 +98,7 @@ describe("captureThumbnail", () => {
   it("returns the image bytes", async () => {
     const fetchFn = captureFetch(imageResponse([9, 8, 7]));
 
-    const bytes = await captureThumbnail("gallery", cf, fetchFn);
+    const bytes = await captureThumbnail("my-site", cf, fetchFn);
 
     expect(Array.from(bytes)).toEqual([9, 8, 7]);
   });
@@ -106,7 +106,7 @@ describe("captureThumbnail", () => {
   it("throws with the status and body on a failed response", async () => {
     const fetchFn = captureFetch(new Response("rate limited", { status: 429 }));
 
-    await expect(captureThumbnail("gallery", cf, fetchFn)).rejects.toThrow(/429.*rate limited/);
+    await expect(captureThumbnail("my-site", cf, fetchFn)).rejects.toThrow(/429.*rate limited/);
   });
 
   it("throws when a 200 response is not an image", async () => {
@@ -116,7 +116,7 @@ describe("captureThumbnail", () => {
       }),
     );
 
-    await expect(captureThumbnail("gallery", cf, fetchFn)).rejects.toThrow(/not an image/i);
+    await expect(captureThumbnail("my-site", cf, fetchFn)).rejects.toThrow(/not an image/i);
   });
 });
 
@@ -128,14 +128,14 @@ describe("refreshThumbnail", () => {
 
     await refreshThumbnail(
       { s3Client, bucket: "artsy-atelier", thumbnails: cf },
-      "gallery",
+      "my-site",
       fetchFn,
     );
 
     expect(mockPutThumbnail).toHaveBeenCalledWith(
       s3Client,
       "artsy-atelier",
-      "gallery",
+      "my-site",
       new Uint8Array([1, 2, 3]),
     );
   });
@@ -143,7 +143,7 @@ describe("refreshThumbnail", () => {
   it("does nothing when thumbnails are not configured", async () => {
     const fetchFn = jest.fn();
 
-    await refreshThumbnail({ s3Client, bucket: "artsy-atelier" }, "gallery", fetchFn);
+    await refreshThumbnail({ s3Client, bucket: "artsy-atelier" }, "my-site", fetchFn);
 
     expect(fetchFn).not.toHaveBeenCalled();
     expect(mockPutThumbnail).not.toHaveBeenCalled();
@@ -153,7 +153,7 @@ describe("refreshThumbnail", () => {
     const fetchFn = captureFetch(new Response("boom", { status: 500 }));
 
     await expect(
-      refreshThumbnail({ s3Client, bucket: "artsy-atelier", thumbnails: cf }, "gallery", fetchFn),
+      refreshThumbnail({ s3Client, bucket: "artsy-atelier", thumbnails: cf }, "my-site", fetchFn),
     ).rejects.toThrow(/500/);
     expect(mockPutThumbnail).not.toHaveBeenCalled();
   });
