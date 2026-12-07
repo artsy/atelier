@@ -1,5 +1,6 @@
 import { Readable } from "node:stream";
 import {
+  DeleteObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -10,6 +11,7 @@ import {
 import { mockClient } from "aws-sdk-client-mock";
 import {
   deletePrefix,
+  deleteThumbnail,
   getObjectStream,
   getThumbnail,
   headIndex,
@@ -248,6 +250,17 @@ describe("putThumbnail", () => {
       ContentType: "image/jpeg",
     });
     expect(input?.Body).toEqual(new Uint8Array([1, 2, 3]));
+  });
+});
+
+describe("deleteThumbnail", () => {
+  it("removes the site's thumbnail from the reserved thumbnails prefix", async () => {
+    s3Mock.on(DeleteObjectCommand).resolves({});
+
+    await deleteThumbnail(client, bucket, "price-game");
+
+    const input = s3Mock.commandCalls(DeleteObjectCommand)[0]?.args[0].input;
+    expect(input).toEqual({ Bucket: bucket, Key: "_thumbnails/price-game.jpg" });
   });
 });
 

@@ -1,6 +1,7 @@
 import { Readable } from "node:stream";
 import type { PutObjectCommandInput, S3Client } from "@aws-sdk/client-s3";
 import {
+  DeleteObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -198,6 +199,14 @@ export async function getObjectStream(
     throw new Error(`No readable body for ${key}`);
   }
   return result.Body;
+}
+
+export async function deleteThumbnail(
+  client: S3Client,
+  bucket: string,
+  slug: string,
+): Promise<void> {
+  await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: thumbnailKey(slug) }));
 }
 
 export async function getThumbnail(
