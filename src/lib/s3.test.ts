@@ -1,4 +1,6 @@
+import { Readable } from "node:stream";
 import {
+  DeleteObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -9,6 +11,8 @@ import {
 import { mockClient } from "aws-sdk-client-mock";
 import {
   deletePrefix,
+  deleteThumbnail,
+  getObjectStream,
   getThumbnail,
   headIndex,
   listPrefix,
@@ -246,6 +250,52 @@ describe("putThumbnail", () => {
       ContentType: "image/jpeg",
     });
     expect(input?.Body).toEqual(new Uint8Array([1, 2, 3]));
+  });
+});
+
+describe("deleteThumbnail", () => {
+  it("removes the site's thumbnail from the reserved thumbnails prefix", async () => {
+    s3Mock.on(DeleteObjectCommand).resolves({});
+
+    await deleteThumbnail(client, bucket, "price-game");
+
+    const input = s3Mock.commandCalls(DeleteObjectCommand)[0]?.args[0].input;
+    expect(input).toEqual({ Bucket: bucket, Key: "_thumbnails/price-game.jpg" });
+  });
+});
+
+describe("getObjectStream", () => {
+  it("returns the object body as a readable stream", async () => {
+    s3Mock.on(GetObjectCommand, { Bucket: bucket, Key: "price-game/index.html" }).resolves({
+      Body: Readable.from([Buffer.from("<html></html>")]) as never,
+    });
+
+    const stream = await getObjectStream(client, bucket, "price-game/index.html");
+
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) {
+      chunks.push(Buffer.from(chunk));
+    }
+    expect(Buffer.concat(chunks).toString()).toBe("<html></html>");
+  });
+
+  it("passes the abort signal to the S3 request", async () => {
+    s3Mock.on(GetObjectCommand).resolves({ Body: Readable.from([]) as never });
+    const controller = new AbortController();
+
+    await getObjectStream(client, bucket, "price-game/index.html", controller.signal);
+
+    const firstCall = s3Mock.commandCalls(GetObjectCommand)[0];
+    const callArgs = firstCall?.args as unknown[];
+    expect(callArgs[1]).toEqual({ abortSignal: controller.signal });
+  });
+
+  it("throws when the object has no body", async () => {
+    s3Mock.on(GetObjectCommand).resolves({});
+
+    await expect(getObjectStream(client, bucket, "price-game/index.html")).rejects.toThrow(
+      "price-game/index.html",
+    );
   });
 });
 

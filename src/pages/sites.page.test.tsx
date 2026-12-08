@@ -1,5 +1,6 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import type { GetServerSidePropsContext } from "next";
+import { getVerifiedEmail } from "../lib/accessIdentity";
 import { getConfig, getS3Client } from "../lib/deps";
 import type { SiteListing } from "../lib/siteListing";
 import { listSites } from "../lib/sites";
@@ -7,12 +8,14 @@ import { renderWithBoot } from "../test/renderWithBoot";
 import SitesPage, { getServerSideProps } from "./sites.page";
 
 jest.mock("../lib/sites", () => ({ listSites: jest.fn() }));
+jest.mock("../lib/accessIdentity", () => ({ getVerifiedEmail: jest.fn() }));
 jest.mock("../lib/deps", () => ({
   getS3Client: jest.fn(),
   getConfig: jest.fn(),
 }));
 
 const mockListSites = listSites as jest.MockedFunction<typeof listSites>;
+const mockGetVerifiedEmail = getVerifiedEmail as jest.MockedFunction<typeof getVerifiedEmail>;
 
 const sites: SiteListing[] = [
   {
@@ -49,6 +52,14 @@ describe("SitesPage", () => {
     renderWithBoot(<SitesPage sites={sites} sort="newest" view="list" />);
 
     expect(screen.getByRole("link", { name: "gallery" })).toHaveStyle({ textDecoration: "none" });
+  });
+
+  it("marks the sites the signed-in user uploaded", () => {
+    renderWithBoot(
+      <SitesPage sites={sites} sort="newest" view="list" currentUser="somebody@artsymail.com" />,
+    );
+
+    expect(screen.getByText(/somebody@artsymail.com/)).toHaveTextContent("you");
   });
 
   it("shows a page heading", () => {
@@ -274,15 +285,19 @@ describe("SitesPage view toggle", () => {
 describe("getServerSideProps", () => {
   beforeEach(() => {
     mockListSites.mockReset().mockResolvedValue([{ slug: "gallery" }]);
+    mockGetVerifiedEmail.mockReset().mockResolvedValue(null);
     (getS3Client as jest.Mock).mockReturnValue({});
     (getConfig as jest.Mock).mockReturnValue({
       s3Bucket: "artsy-atelier",
       publicDomain: "artsy.dev",
+      access: { teamDomain: "artsy.cloudflareaccess.com", aud: "atelier-aud" },
     });
   });
 
+  const headers = { "cf-access-jwt-assertion": "signed-token" };
+
   const run = (query: Record<string, string | string[]>) =>
-    getServerSideProps({ query } as unknown as GetServerSidePropsContext);
+    getServerSideProps({ query, req: { headers } } as unknown as GetServerSidePropsContext);
 
   it("defaults to newest and adds public urls", async () => {
     const result = await run({});
@@ -292,6 +307,7 @@ describe("getServerSideProps", () => {
       props: {
         sort: "newest",
         view: "grid",
+        currentUser: null,
         sites: [
           {
             slug: "gallery",
@@ -301,6 +317,18 @@ describe("getServerSideProps", () => {
         ],
       },
     });
+  });
+
+  it("passes the verified email of the signed-in user", async () => {
+    mockGetVerifiedEmail.mockResolvedValue("somebody@artsymail.com");
+
+    const result = await run({});
+
+    expect(mockGetVerifiedEmail).toHaveBeenCalledWith(headers, {
+      teamDomain: "artsy.cloudflareaccess.com",
+      aud: "atelier-aud",
+    });
+    expect(result).toMatchObject({ props: { currentUser: "somebody@artsymail.com" } });
   });
 
   it("honors a valid sort param", async () => {

@@ -5,12 +5,18 @@ export interface ThumbnailConfig {
   accessClientSecret: string;
 }
 
+export interface AccessConfig {
+  teamDomain: string;
+  aud: string;
+}
+
 export interface Config {
   s3Bucket: string;
   s3Region: string;
   cloudfrontDistributionId: string;
   publicDomain: string;
   thumbnails?: ThumbnailConfig;
+  access?: AccessConfig;
   maxUploadBytes: number;
 }
 
@@ -51,6 +57,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   };
 
   const thumbnails = loadThumbnailConfig(env);
+  const access = loadAccessConfig(env);
 
   return {
     s3Bucket,
@@ -58,6 +65,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     s3Region: env.S3_REGION ?? "us-east-1",
     publicDomain: env.PUBLIC_DOMAIN ?? "artsy.dev",
     ...(thumbnails && { thumbnails }),
+    ...(access && { access }),
     maxUploadBytes: num("MAX_UPLOAD_BYTES", DEFAULT_MAX_UPLOAD_BYTES),
   };
 }
@@ -89,5 +97,28 @@ function loadThumbnailConfig(env: NodeJS.ProcessEnv): ThumbnailConfig | undefine
     apiToken: env.CF_API_TOKEN as string,
     accessClientId: env.CF_ACCESS_CLIENT_ID as string,
     accessClientSecret: env.CF_ACCESS_CLIENT_SECRET as string,
+  };
+}
+
+const ACCESS_VARS = ["CF_ACCESS_TEAM_DOMAIN", "CF_ACCESS_AUD"] as const;
+
+// Without these, no request has a verified identity, so anything that needs
+// one stays off. Half-configured fails loudly, as with thumbnails.
+function loadAccessConfig(env: NodeJS.ProcessEnv): AccessConfig | undefined {
+  const present = ACCESS_VARS.filter((name) => env[name]);
+  if (present.length === 0) {
+    return undefined;
+  }
+
+  const missing = ACCESS_VARS.filter((name) => !env[name]);
+  if (missing.length > 0) {
+    throw new Error(
+      `Access identity needs all of ${ACCESS_VARS.join(", ")}; missing: ${missing.join(", ")}`,
+    );
+  }
+
+  return {
+    teamDomain: env.CF_ACCESS_TEAM_DOMAIN as string,
+    aud: env.CF_ACCESS_AUD as string,
   };
 }
