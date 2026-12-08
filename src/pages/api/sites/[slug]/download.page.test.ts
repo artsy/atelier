@@ -72,7 +72,7 @@ describe("GET /api/sites/[slug]/download", () => {
     expect(res.status).toBe(404);
   });
 
-  it("streams a zip of the site's files with the slug prefix stripped", async () => {
+  it("streams a zip of the site's files inside a folder named for the slug", async () => {
     const res = await get("/?slug=price-game");
 
     expect(res.status).toBe(200);
@@ -86,8 +86,8 @@ describe("GET /api/sites/[slug]/download", () => {
       ),
     );
     expect(contents).toEqual({
-      "index.html": "<html></html>",
-      "assets/app.js": "console.log(1)",
+      "price-game/index.html": "<html></html>",
+      "price-game/assets/app.js": "console.log(1)",
     });
   });
 

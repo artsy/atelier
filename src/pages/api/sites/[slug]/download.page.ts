@@ -88,7 +88,10 @@ export default withErrorHandler(async (req: NextApiRequest, res: NextApiResponse
     // One S3 request at a time, so a large site can't exhaust the SDK's sockets.
     for (const key of keys) {
       const body = await getObjectStream(client, bucket, key, cancellation.signal);
-      await appendAndWait(archive, body, key.slice(`${slug}/`.length), cancellation.signal);
+      // Keys already start with `<slug>/`. Keeping that prefix puts everything
+      // in one folder, so extracting the zip never scatters files, or leaves a
+      // lone index.html, next to the archive.
+      await appendAndWait(archive, body, key, cancellation.signal);
     }
     await archive.finalize();
     console.log(JSON.stringify({ event: "site_download", slug, files: keys.length }));
